@@ -14,8 +14,8 @@
     <RootNamespace>BatteryTray</RootNamespace>
     <Product>无线外设电量</Product>
     <Description>读取 2.4G USB 与蓝牙外设电量并在通知区域显示</Description>
-    <Version>1.2.0</Version>
-    <FileVersion>1.2.0.0</FileVersion>
+    <Version>1.3.1</Version>
+    <FileVersion>1.3.1.0</FileVersion>
     <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>

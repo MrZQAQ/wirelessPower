@@ -77,7 +77,7 @@ internal static class ProtocolHelper
 {
     public static PeripheralReading Success(
         DeviceGroup group, int level, bool? charging, string source,
-        PeripheralKind kind, string? name = null)
+        PeripheralKind kind, string? name = null, bool wired = false)
     {
         return new PeripheralReading
         {
@@ -87,12 +87,14 @@ internal static class ProtocolHelper
             Level = Math.Clamp(level, 0, 100),
             Charging = charging,
             Source = source,
-            UpdatedAt = DateTime.Now
+            UpdatedAt = DateTime.Now,
+            IsWired = wired
         };
     }
 
     public static PeripheralReading Failure(
-        DeviceGroup group, string error, PeripheralKind kind, string source)
+        DeviceGroup group, string error, PeripheralKind kind, string source,
+        bool wired = false)
     {
         return new PeripheralReading
         {
@@ -103,7 +105,8 @@ internal static class ProtocolHelper
             Charging = null,
             Source = source,
             Error = error,
-            UpdatedAt = DateTime.Now
+            UpdatedAt = DateTime.Now,
+            IsWired = wired
         };
     }
 

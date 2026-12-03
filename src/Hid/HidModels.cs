@@ -68,6 +68,7 @@ internal sealed class PeripheralReading
     public string? Error { get; init; }
     public DateTime UpdatedAt { get; init; } = DateTime.Now;
     public bool IsStale { get; init; }
+    public bool IsWired { get; init; }
     public bool IsOnline => Level is not null;
 
     public string KindText => Kind.ToChinese();

@@ -94,20 +94,12 @@ internal sealed class BatteryMonitor
                 }
             }
 
-            // 蓝牙设备走 Windows 的 PnP 电量属性（HFP 节点）。HID 已经读到
-            // 同名设备时不重复显示。
+            // 蓝牙设备走 Windows 的 PnP 电量属性（HFP 节点）。
+            // 同一型号可能同时以 2.4G 接收器、有线 USB、蓝牙三种形式出现，
+            // 统一在下方按型号去重。
             try
             {
-                var hidNames = results
-                    .Select(r => NormalizeName(r.Name))
-                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                foreach (var bluetooth in _bluetooth.Read())
-                {
-                    if (!hidNames.Contains(NormalizeName(bluetooth.Name)))
-                    {
-                        results.Add(bluetooth);
-                    }
-                }
+                results.AddRange(_bluetooth.Read());
             }
             catch
             {
@@ -167,6 +159,62 @@ internal sealed class BatteryMonitor
             .Where(char.IsLetterOrDigit)
             .Select(char.ToLowerInvariant)
             .ToArray());
+    }
+
+    /// <summary>
+    /// 同一型号可能同时出现多个连接形态（2.4G 接收器、有线 USB、蓝牙）。
+    /// 按“型号名 + 类型”合并，优先使用有电量、正在充电、有线连接的读数。
+    /// </summary>
+    internal static List<PeripheralReading> DeduplicateByModel(
+        IEnumerable<PeripheralReading> readings)
+    {
+        var result = new List<PeripheralReading>();
+        foreach (var group in readings.GroupBy(r =>
+                 {
+                     string model = NormalizeName(r.DisplayName);
+                     if (string.IsNullOrWhiteSpace(model))
+                     {
+                         model = r.Key;
+                     }
+
+                     return (Model: model, r.Kind);
+                 }))
+        {
+            var best = group
+                .OrderByDescending(r => r.Level.HasValue)
+                .ThenByDescending(r => r.Charging == true)
+                .ThenByDescending(r => r.IsWired)
+                .ThenByDescending(r => r.UpdatedAt)
+                .First();
+
+            // 有线读数已经带充电状态；若保留的是无线读数，则把同一型号
+            // 的有线充电状态合并进去。
+            if (best.Level is not null && best.Charging != true)
+            {
+                var wiredCharging = group.FirstOrDefault(r =>
+                    r.IsWired && r.Charging == true);
+                if (wiredCharging is not null)
+                {
+                    best = new PeripheralReading
+                    {
+                        Key = best.Key,
+                        Name = best.Name,
+                        Kind = best.Kind,
+                        Level = best.Level,
+                        Charging = true,
+                        Source = $"{best.Source} + 有线充电",
+                        Error = best.Error,
+                        UpdatedAt = best.UpdatedAt,
+                        IsStale = best.IsStale,
+                        IsWired = best.IsWired
+                    };
+                }
+            }
+
+            result.Add(best);
+        }
+
+        return result;
     }
 
     private static MonitorResult DemoResult()

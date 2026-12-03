@@ -5,7 +5,7 @@
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D4?logo=windows)](https://www.microsoft.com/windows)
 [![.NET](https://img.shields.io/badge/.NET-10%20Desktop%20Runtime-512BD4?logo=dotnet)](https://dotnet.microsoft.com/download/dotnet/10.0)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.2.0-blue)](BatteryTray.csproj)
+[![Version](https://img.shields.io/badge/version-1.3.1-blue)](BatteryTray.csproj)
 
 一个 Windows 10/11 x64 的托盘工具，通过 **USB HID / Windows 蓝牙 PnP 属性**读取 2.4G 无线接收器和蓝牙外设的电量，并在通知区域显示一个「电池 + 角标」图标。
 
@@ -45,6 +45,7 @@
 - **可调刷新间隔**：30 秒、1 分钟、2 分钟、5 分钟、10 分钟、30 分钟。
 - **开机自启动**：主界面底部开关，写入当前用户的 Windows 启动项；移动 EXE 后下次运行会自动修正路径。
 - **上次更新时间**：主界面摘要和右键菜单都会显示本轮读取完成时间。
+- **同型号去重**：同一鼠标同时以 2.4G 接收器、有线 USB 或蓝牙出现时只保留一条，优先显示有线/充电中的实时读数。
 - **单实例**：重复启动不会产生第二个托盘程序，而是唤起已运行实例的详情窗口。
 - **休眠兜底**：Rapoo 深度休眠时显示最近一次成功读数，标记为“上次”。
 - **单文件发布**：框架依赖单文件 EXE，约 1 MB；不需要打包或解压 .NET runtime。
@@ -67,7 +68,8 @@
 | 设备 | 标识 | 读取方式 | 实测 |
 |---|---|---|---|
 | ATK V75X / VXE V75 Pro 2.4G | `320F:5088` | ATK/VXE EVISION 私有协议，Report ID 4 | 88% |
-| Rapoo Gaming Device | `24AE:146D` | Rapoo 状态广播，Report ID 7 | 77% |
+| Rapoo Gaming Device 2.4G | `24AE:146D` | Rapoo 状态广播，Report ID 7 | 77% |
+| Rapoo Gaming Device 有线/充电 | `24AE:466D` | Rapoo 有线状态广播 `07 42`，等待约 5–10 秒 | 61%（充电中） |
 | Sony WF-1000XM3 蓝牙耳机 | `BTHENUM` | Windows Bluetooth HFP PnP 电量属性 | 100%（连接时） |
 
 ### 协议适配
@@ -90,6 +92,8 @@
 - 经典蓝牙通过 `BluetoothFindFirstDevice` 的 `fConnected` 判断；
 - BLE 节点通过 `DEVPKEY_Bluetooth_LastConnectedTime` 过滤长时间未连接设备；
 - 已配对但未连接的设备不会出现在列表，也不会影响最低电量。
+
+> **同型号去重**：Rapoo 鼠标在 2.4G 接收器（`24AE:146D`）和有线充电（`24AE:466D`）下都会显示为 “Rapoo Gaming Device”。程序先补全历史缓存，再按型号合并，只保留一条，并优先采用有线连接返回的实时电量/充电状态。有线模式不再响应查询，而是每隔约 3 秒主动广播 `07 42 ...`；首次读取最多等待约 10 秒（两轮 5 秒窗口）。
 
 ## 系统要求
 
@@ -137,7 +141,7 @@
 - 设置和缓存位于 `%LOCALAPPDATA%\2.4GBatteryTray`
 - 低电量不会弹窗打扰；仅在托盘图标颜色和悬浮信息中体现
 
-开机自启动是**当前用户级**设置，不请求管理员权限，也不会创建系统服务。在详情窗口底部勾选“开机自启动”即可；取消勾选会删除启动项。若移动了 EXE，下次手动运行时会自动把启动项修正为新路径。
+开机自启动是**当前用户级**设置，不请求管理员权限，也不会创建系统服务。在详情窗口底部勾选“开机自启动”即可；取消勾选会删除启动项。启动项保存的是**当前 EXE 的绝对路径**，不是写死路径；复制到新目录后，在副本中重新勾选即可。若移动了 EXE，下次手动运行时会自动把启动项修正为新路径。
 
 ## 命令行
 
@@ -203,7 +207,7 @@ Bluetooth HFP / BLE PnP 属性 ──> 连接过滤 ─┘         │
 - **超时处理**：读超时调用 `CancelIoEx`，避免“阻塞读 + 并发写”导致进程崩溃。
 - **写报告**：优先 `WriteFile` 发送完整 Output Report。部分 2.4G 接收器上 `HidD_SetOutputReport` 会返回成功但不实际发送，因此不能只依赖该 API。
 - **ATK/VXE EVISION**：63 字节私有帧，命令 `0x1A`；响应数据第 7 字节为电量，第 8 字节为充电标志。
-- **Rapoo**：状态接口 Report 7；主动状态请求后读取广播，电量在状态包第 7 个数据字节。
+- **Rapoo**：2.4G 使用状态接口 Report 7，主动请求后读取广播；有线 `24AE:466D` 使用被动 `07 42` 广播，电量在索引 8（第 9 字节），索引 7 为 `1` 表示放电、`2/3` 表示充电。
 - **DARKRIM**：65 字节 TLV，CRC16-CCITT-FALSE，TLV `0x01` 为电量。
 - **蓝牙**：读取 Windows 在 Hands-Free / 免提节点上维护的 PnP 属性 `{104EA319-6EE2-4701-BD47-8DDBF425BBE5}, 2`；使用 `BluetoothFindFirstDevice` 和 `LastConnectedTime` 过滤未连接节点。
 - **图标**：GDI+ 运行时绘制电池、电量填充、USB / 蓝牙角标，并生成多尺寸 ICO。
@@ -311,6 +315,28 @@ dist\2.4G-Battery-Tray.exe
 
    `testAdd=False, error=5` 表示进程仍是低权限；`testAdd=True` 但设置里没有条目，通常是 Explorer 通知区域状态异常，可在任务管理器里重启 Windows Explorer。
 
+### 复制到其他目录后仍提示低权限
+
+启动项保存的是**运行中 EXE 的当前绝对路径**，不是源代码里的固定路径。可以检查实际写入的命令：
+
+```powershell
+(Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run").2.4GBatteryTray
+```
+
+如果命令已经指向新副本，但程序仍提示低权限，通常是从 Low 完整性工作区复制时把文件标签一起带过去了。检查副本：
+
+```powershell
+icacls "D:\Tools\2.4G-Battery-Tray.exe"
+```
+
+如果看到 `Mandatory Label\Low Mandatory Level`，用管理员 PowerShell 执行：
+
+```powershell
+icacls "D:\Tools\2.4G-Battery-Tray.exe" /setintegritylevel Medium
+```
+
+然后重新启动副本。`v1.2.1` 修正了完整性级别判断，避免把 Medium 进程误判为 Low。
+
 ### 提示缺少 .NET
 
 安装 **.NET 10 Desktop Runtime x64**，而不是只安装 .NET SDK 或 Console Runtime：
@@ -342,7 +368,8 @@ Rapoo 的电量来自被动状态包，深度休眠时无法主动唤醒。程�
 - 需要 **.NET 10 Desktop Runtime**；不提供自包含版本。
 - 蓝牙电量依赖 Windows 驱动上报的 PnP 属性，不直接实现各品牌蓝牙私有查询协议。
 - 私有 2.4G 协议可能随固件/批次变化。
-- 不提供开机自启、低电量通知、历史曲线或多语言界面（欢迎 PR）。
+- 不提供低电量通知、历史曲线或多语言界面（欢迎 PR）。
+- Rapoo 有线模式约每 3 秒广播一次状态，首次读取可能等待约 10 秒（两轮窗口）。
 - 蓝牙深度休眠设备可能停留在“上次读数”，直到重新连接或上报新状态。
 
 ## 隐私

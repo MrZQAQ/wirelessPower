@@ -70,7 +70,8 @@ internal sealed class ReadingCache
                 Level = device.Level.Value,
                 Charging = device.Charging,
                 Source = device.Source,
-                UpdatedAt = device.UpdatedAt
+                UpdatedAt = device.UpdatedAt,
+                IsWired = device.IsWired
             };
             changed = true;
         }
@@ -108,9 +109,14 @@ internal sealed class ReadingCache
                 Charging = cached.Charging,
                 Source = $"{cached.Source}（{cached.UpdatedAt:MM-dd HH:mm} 上次）",
                 UpdatedAt = cached.UpdatedAt,
-                IsStale = true
+                IsStale = true,
+                IsWired = cached.IsWired
             });
         }
+
+        // 先补全缓存，再按型号去重：这样接收器有历史读数、有线状态暂时
+        // 未到时，不会因为“有线失败”把接收器的缓存读数一起丢掉。
+        devices = BatteryMonitor.DeduplicateByModel(devices);
 
         int? minimum = devices
             .Where(d => d.Level.HasValue)
@@ -161,6 +167,7 @@ internal sealed class ReadingCache
         public bool? Charging { get; set; }
         public string Source { get; set; } = "";
         public DateTime UpdatedAt { get; set; }
+        public bool IsWired { get; set; }
     }
 }
 

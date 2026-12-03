@@ -66,10 +66,13 @@ internal static class Program
 
         if (SecurityContext.IsLowIntegrity())
         {
+            string executable = Application.ExecutablePath;
             MessageBox.Show(
-                "当前程序运行在低权限/沙箱环境中，Windows 不允许添加托盘图标。\n\n" +
-                "请在文件资源管理器中直接双击 2.4G-Battery-Tray.exe 启动，\n" +
-                "不要从受限终端或 AI 文件面板启动。",
+                "当前程序以低完整性级别运行，Windows 不允许添加托盘图标。\n\n" +
+                $"EXE 路径：\n{executable}\n\n" +
+                "如果这是从沙箱/工作区复制的副本，请以管理员 PowerShell 执行：\n" +
+                $"icacls \"{executable}\" /setintegritylevel Medium\n\n" +
+                "然后重新启动。不要从受限终端或 AI 文件面板启动。",
                 "无线外设电量",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);

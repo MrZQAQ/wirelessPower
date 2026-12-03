@@ -28,15 +28,28 @@ internal static class SecurityContext
             }
 
             IntPtr sid = Marshal.ReadIntPtr(buffer, 0);
-            byte subAuthorityCount = GetSidSubAuthorityCount(sid);
-            if (subAuthorityCount == 0)
+            if (!ConvertSidToStringSidW(sid, out IntPtr sidText))
             {
                 return false;
             }
 
-            IntPtr subAuthority = GetSidSubAuthority(sid, (uint)(subAuthorityCount - 1));
-            int integrityRid = Marshal.ReadInt32(subAuthority);
-            return integrityRid < 0x2000;
+            try
+            {
+                string? value = Marshal.PtrToStringUni(sidText);
+                const string prefix = "S-1-16-";
+                if (value is null ||
+                    !value.StartsWith(prefix, StringComparison.Ordinal) ||
+                    !int.TryParse(value.AsSpan(prefix.Length), out int integrityRid))
+                {
+                    return false;
+                }
+
+                return integrityRid < 0x2000;
+            }
+            finally
+            {
+                LocalFree(sidText);
+            }
         }
         catch
         {
@@ -73,11 +86,12 @@ internal static class SecurityContext
         IntPtr tokenHandle, int tokenInformationClass, IntPtr tokenInformation,
         uint tokenInformationLength, out uint returnLength);
 
-    [DllImport("advapi32.dll")]
-    private static extern byte GetSidSubAuthorityCount(IntPtr sid);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "ConvertSidToStringSidW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ConvertSidToStringSidW(IntPtr sid, out IntPtr stringSid);
 
-    [DllImport("advapi32.dll")]
-    private static extern IntPtr GetSidSubAuthority(IntPtr sid, uint subAuthorityIndex);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr LocalFree(IntPtr handle);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
